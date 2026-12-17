@@ -1,0 +1,41 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
+import { SignInWithFreebuff } from '@freebuff/auth/react';
+
+/** Shown instead of the app when sign-in is on and the visitor is signed out. */
+export function SignedOutScreen() {
+  const pathname = usePathname();
+  const [returnTo, setReturnTo] = useState(pathname || '/');
+
+  useEffect(() => {
+    setReturnTo(`${window.location.pathname}${window.location.search}`);
+  }, [pathname]);
+
+  return (
+    <main className="signed-out">
+      <section className="signed-out-card" aria-labelledby="signed-out-title">
+        <p className="brand signed-out-brand" aria-hidden="true">
+          to-do<span className="brand-dot">.</span>
+        </p>
+        <p className="brand-tagline">a quiet place for your day</p>
+
+        <h1 id="signed-out-title">Your own private list.</h1>
+        <p className="signed-out-text">
+          Sign in to keep your tasks, reminders and calendar in one quiet place. Only you can see
+          your list.
+        </p>
+
+        <SignInWithFreebuff className="btn btn-primary btn-block signin-btn" returnTo={returnTo}>
+          Sign in with Freebuff
+        </SignInWithFreebuff>
+
+        <p className="signed-out-note">
+          Sign-in uses your Freebuff account (Google, GitHub or Apple). No new password to
+          remember.
+        </p>
+      </section>
+    </main>
+  );
+}
