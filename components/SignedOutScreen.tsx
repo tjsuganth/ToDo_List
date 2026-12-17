@@ -5,13 +5,15 @@ import { usePathname } from 'next/navigation';
 import { SignInWithFreebuff } from '@freebuff/auth/react';
 
 /** Shown instead of the app when sign-in is on and the visitor is signed out. */
-export function SignedOutScreen() {
+export function SignedOutScreen({ kind = 'freebuff' }: { kind?: 'freebuff' | 'github' | 'local' }) {
   const pathname = usePathname();
   const [returnTo, setReturnTo] = useState(pathname || '/');
 
   useEffect(() => {
     setReturnTo(`${window.location.pathname}${window.location.search}`);
   }, [pathname]);
+
+  const isGithub = kind === 'github';
 
   return (
     <main className="signed-out">
@@ -27,13 +29,23 @@ export function SignedOutScreen() {
           your list.
         </p>
 
-        <SignInWithFreebuff className="btn btn-primary btn-block signin-btn" returnTo={returnTo}>
-          Sign in with Freebuff
-        </SignInWithFreebuff>
+        {isGithub ? (
+          <a
+            className="btn btn-primary btn-block signin-btn"
+            href={`/auth/github/login?returnTo=${encodeURIComponent(returnTo)}`}
+          >
+            Sign in with GitHub
+          </a>
+        ) : (
+          <SignInWithFreebuff className="btn btn-primary btn-block signin-btn" returnTo={returnTo}>
+            Sign in with Freebuff
+          </SignInWithFreebuff>
+        )}
 
         <p className="signed-out-note">
-          Sign-in uses your Freebuff account (Google, GitHub or Apple). No new password to
-          remember.
+          {isGithub
+            ? 'Sign-in uses your GitHub account. No new password to remember.'
+            : 'Sign-in uses your Freebuff account (Google, GitHub or Apple). No new password to remember.'}
         </p>
       </section>
     </main>

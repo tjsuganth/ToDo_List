@@ -78,9 +78,11 @@ function sortTasks(tasks: Task[]): Task[] {
 export function AppProvider({
   children,
   authEnabled = false,
+  signInKind = 'freebuff',
 }: {
   children: ReactNode;
   authEnabled?: boolean;
+  signInKind?: 'freebuff' | 'github' | 'local';
 }) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
@@ -113,11 +115,15 @@ export function AppProvider({
     if (!authEnabled) return;
     const onUnauthorized = () => {
       const target = `${window.location.pathname}${window.location.search}`;
-      window.location.assign(`/auth/freebuff/signin?returnTo=${encodeURIComponent(target)}`);
+      const signInUrl =
+        signInKind === 'github'
+          ? `/auth/github/login?returnTo=${encodeURIComponent(target)}`
+          : `/auth/freebuff/signin?returnTo=${encodeURIComponent(target)}`;
+      window.location.assign(signInUrl);
     };
     window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
-  }, [authEnabled]);
+  }, [authEnabled, signInKind]);
 
   useEffect(() => {
     const update = () => setToday(new Date());

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { createClient, type Client, type InValue } from '@libsql/client/web';
 import {
   CATEGORY_IDS,
   PRIORITY_IDS,
@@ -51,8 +52,9 @@ export interface WriteAllowance {
 export const LOCAL_OWNER_ID = 'local';
 
 /**
- * Small async query layer shared by the two backends:
- * - Cloudflare D1 when the app runs live on Cloudflare Workers.
+ * Small async query layer shared by the three backends:
+ * - Cloudflare D1 when the app runs live on Freebuff Sites (Cloudflare Workers).
+ * - Turso (libSQL) when TURSO_DATABASE_URL is set (the Vercel setup).
  * - A local SQLite file (better-sqlite3) when the app runs on a normal computer.
  *
  * Every task and push subscription row belongs to an owner (the signed-in user's id).
@@ -95,6 +97,8 @@ declare global {
   var __minimalTodoLocalDb: Promise<SqlDatabase> | undefined;
   // Runs the schema setup once per worker isolate (or dev server process).
   var __minimalTodoCloudflareReady: Promise<unknown> | undefined;
+  // One Turso client per server instance, with its schema setup.
+  var __minimalTodoTurso: { client: Client; ready: Promise<unknown> } | undefined;
 }
 
 const TABLE_STATEMENTS = [
@@ -190,6 +194,21 @@ function fromD1(d1: D1DatabaseLike): SqlDatabase {
 
   return {
     prepare: (sql) => wrap(d1.prepare(sql)),
+  };
+}
+
+function fromLibsql(client: Client): SqlDatabase {
+  const run = (sql: string, params: unknown[]) => client.execute({ sql, args: params as InValue[] });
+
+  const wrap = (sql: string, params: unknown[]): PreparedStatement => ({
+    bind: (...values) => wrap(sql, [...params, ...values]),
+    all: async <T>() => (await run(sql, params)).rows as unknown as T[],
+    first: async <T>() => ((await run(sql, params)).rows[0] as unknown as T | undefined) ?? null,
+    run: async () => (await run(sql, params)).rowsAffected,
+  });
+
+  return {
+    prepare: (sql) => wrap(sql, []),
   };
 }
 
@@ -373,6 +392,22 @@ async function openLocalDatabase(): Promise<SqlDatabase> {
   return prepareDatabase(fromSqlite(db));
 }
 
+function tursoClient(): { client: Client; ready: Promise<unknown> } | null {
+  const url = process.env.TURSO_DATABASE_URL;
+  if (!url) return null;
+
+  if (!globalThis.__minimalTodoTurso) {
+    const client = createClient({ url, authToken: process.env.TURSO_AUTH_TOKEN });
+    const ready = prepareDatabase(fromLibsql(client));
+    const entry = { client, ready };
+    globalThis.__minimalTodoTurso = entry;
+    ready.catch(() => {
+      if (globalThis.__minimalTodoTurso === entry) globalThis.__minimalTodoTurso = undefined;
+    });
+  }
+  return globalThis.__minimalTodoTurso;
+}
+
 async function getDatabase(): Promise<SqlDatabase> {
   const d1 = cloudflareD1();
   if (d1) {
@@ -385,6 +420,12 @@ async function getDatabase(): Promise<SqlDatabase> {
     }
     await globalThis.__minimalTodoCloudflareReady;
     return fromD1(d1);
+  }
+
+  const turso = tursoClient();
+  if (turso) {
+    await turso.ready;
+    return fromLibsql(turso.client);
   }
 
   if (!globalThis.__minimalTodoLocalDb) {

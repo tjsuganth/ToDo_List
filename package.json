@@ -11,6 +11,7 @@
   "dependencies": {
     "@fontsource/patrick-hand": "^5.3.1",
     "@freebuff/auth": "^0.1.0",
+    "@libsql/client": "^0.18.0",
     "better-sqlite3": "^13.2.0",
     "lucide-react": "^1.92.0",
     "next": "16.4.6",

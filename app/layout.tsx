@@ -4,7 +4,7 @@ import './globals.css';
 import { AppProvider } from '@/components/AppProvider';
 import { AppShell } from '@/components/AppShell';
 import { SignedOutScreen } from '@/components/SignedOutScreen';
-import { authEnabled, getCurrentUser } from '@/lib/auth';
+import { getCurrentUser, signInKind } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,17 +39,22 @@ export const viewport: Viewport = {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser();
-  const signInEnabled = authEnabled();
+  const kind = signInKind();
+  const signInEnabled = kind !== 'local';
 
   return (
     <html lang="en">
       <body>
         {user ? (
-          <AppProvider authEnabled={signInEnabled}>
+          <AppProvider authEnabled={signInEnabled} signInKind={kind}>
             <AppShell
               account={
                 signInEnabled
-                  ? { name: user.name ?? null, email: user.email ?? null }
+                  ? {
+                      name: user.name ?? null,
+                      email: user.email ?? null,
+                      signOut: kind === 'github' ? 'github' : 'freebuff',
+                    }
                   : null
               }
             >
@@ -57,7 +62,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </AppShell>
           </AppProvider>
         ) : (
-          <SignedOutScreen />
+          <SignedOutScreen kind={kind} />
         )}
       </body>
     </html>

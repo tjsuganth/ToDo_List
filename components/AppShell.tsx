@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
-import { SignOutButton } from '@freebuff/auth/react';
+import { SignOutButton as FreebuffSignOutButton } from '@freebuff/auth/react';
 import {
   Bell,
   BellRing,
@@ -96,6 +96,43 @@ function TopNav({ pathname }: { pathname: string }) {
 interface AccountInfo {
   name: string | null;
   email: string | null;
+  signOut: 'freebuff' | 'github';
+}
+
+function SignOutButton({
+  kind,
+  className = 'text-link-btn',
+}: {
+  kind: AccountInfo['signOut'];
+  className?: string;
+}) {
+  const [busy, setBusy] = useState(false);
+
+  if (kind !== 'github') {
+    return <FreebuffSignOutButton className={className}>Sign out</FreebuffSignOutButton>;
+  }
+
+  async function handleSignOut() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await fetch('/auth/signout', { method: 'POST' });
+    } catch {
+      /* Go to the home page anyway; the cookie check there decides what to show. */
+    }
+    window.location.assign('/');
+  }
+
+  return (
+    <button
+      type="button"
+      className={className}
+      onClick={() => void handleSignOut()}
+      disabled={busy}
+    >
+      Sign out
+    </button>
+  );
 }
 
 function AccountBox({ account }: { account: AccountInfo }) {
@@ -103,7 +140,7 @@ function AccountBox({ account }: { account: AccountInfo }) {
     <div className="account-box">
       <p className="account-label">Signed in as</p>
       <p className="account-name">{account.email ?? account.name ?? 'your account'}</p>
-      <SignOutButton className="text-link-btn">Sign out</SignOutButton>
+      <SignOutButton kind={account.signOut} />
     </div>
   );
 }
@@ -273,7 +310,7 @@ export function AppShell({
           {account && (
             <div className="topbar-account">
               <span className="account-name">{accountLabel}</span>
-              <SignOutButton className="text-link-btn">Sign out</SignOutButton>
+              <SignOutButton kind={account.signOut} />
             </div>
           )}
           <HeaderBell />
@@ -283,7 +320,7 @@ export function AppShell({
       <header className="mobile-header">
         <Brand compact />
         <div className="mobile-actions">
-          {account && <SignOutButton className="text-link-btn mobile-signout">Sign out</SignOutButton>}
+          {account && <SignOutButton kind={account.signOut} className="text-link-btn mobile-signout" />}
           <HeaderBell />
         </div>
       </header>
