@@ -2416,6 +2416,13 @@ a.task-title:hover {
   line-height: 1.4;
 }
 
+.signed-out-error {
+  margin-top: 16px;
+  color: #fff;
+  font-size: 16px;
+  line-height: 1.4;
+}
+
 .account-box {
   margin-top: 12px;
   padding: 12px 13px;

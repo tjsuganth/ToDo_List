@@ -30,6 +30,13 @@ export async function GET(request: Request) {
     return response;
   };
 
+  /** Sends the visitor back to the app and records why sign-in failed, so the screen can show it. */
+  const fail = (reason: string, detail?: unknown) => {
+    if (detail !== undefined) console.error(`GitHub sign-in failed [${reason}]`, detail);
+    else console.error(`GitHub sign-in failed [${reason}]`);
+    return finish(NextResponse.redirect(`${origin}/?signin_error=${encodeURIComponent(reason)}`));
+  };
+
   const code = url.searchParams.get('code');
   const state = url.searchParams.get('state');
   const saved = store.get(GITHUB_STATE_COOKIE)?.value ?? '';
@@ -38,10 +45,21 @@ export async function GET(request: Request) {
   const returnTo = safeReturnTo(separator === -1 ? '/' : saved.slice(separator + 1));
 
   if (!code || !state || !savedState || state !== savedState) {
-    return finish(NextResponse.redirect(`${origin}/`));
+    const githubError = url.searchParams.get('error');
+    return fail('state', {
+      hasCode: Boolean(code),
+      hasState: Boolean(state),
+      hasSavedCookie: Boolean(savedState),
+      stateMatches: Boolean(state && savedState && state === savedState),
+      githubError,
+      githubErrorDescription: url.searchParams.get('error_description'),
+      origin,
+      cookieNames: store.getAll().map((cookie) => cookie.name),
+    });
   }
 
   try {
+    const redirectUri = `${origin}/auth/github/callback`;
     const tokenResponse = await fetch('https://github.com/login/oauth/access_token', {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -49,11 +67,22 @@ export async function GET(request: Request) {
         client_id: process.env.GITHUB_CLIENT_ID,
         client_secret: process.env.GITHUB_CLIENT_SECRET,
         code,
-        redirect_uri: `${origin}/auth/github/callback`,
+        redirect_uri: redirectUri,
       }),
     });
-    const tokenData = (await tokenResponse.json()) as { access_token?: string };
-    if (!tokenData.access_token) return finish(NextResponse.redirect(`${origin}/`));
+    const tokenData = (await tokenResponse.json()) as {
+      access_token?: string;
+      error?: string;
+      error_description?: string;
+    };
+    if (!tokenData.access_token) {
+      return fail('token', {
+        status: tokenResponse.status,
+        error: tokenData.error,
+        errorDescription: tokenData.error_description,
+        redirectUri,
+      });
+    }
 
     const userResponse = await fetch('https://api.github.com/user', {
       headers: {
@@ -62,7 +91,9 @@ export async function GET(request: Request) {
         'User-Agent': 'todo-minimal',
       },
     });
-    if (!userResponse.ok) return finish(NextResponse.redirect(`${origin}/`));
+    if (!userResponse.ok) {
+      return fail('user', { status: userResponse.status });
+    }
 
     const profile = (await userResponse.json()) as {
       id?: number | string;
@@ -72,7 +103,7 @@ export async function GET(request: Request) {
       avatar_url?: string;
     };
     if (profile.id === undefined || profile.id === null) {
-      return finish(NextResponse.redirect(`${origin}/`));
+      return fail('profile', { login: profile.login });
     }
 
     const token = await createGithubSessionToken({
@@ -92,7 +123,6 @@ export async function GET(request: Request) {
     });
     return finish(response);
   } catch (error) {
-    console.error('GitHub sign-in failed', error);
-    return finish(NextResponse.redirect(`${origin}/`));
+    return fail('error', error instanceof Error ? error.message : error);
   }
 }

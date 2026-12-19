@@ -8,12 +8,26 @@ import { SignInWithFreebuff } from '@freebuff/auth/react';
 export function SignedOutScreen({ kind = 'freebuff' }: { kind?: 'freebuff' | 'github' | 'local' }) {
   const pathname = usePathname();
   const [returnTo, setReturnTo] = useState(pathname || '/');
+  const [errorCode, setErrorCode] = useState('');
 
   useEffect(() => {
-    setReturnTo(`${window.location.pathname}${window.location.search}`);
+    const params = new URLSearchParams(window.location.search);
+    const error = params.get('signin_error') || '';
+    setErrorCode(error);
+    // Keep the return path, but drop the error flag so it does not come back after sign-in.
+    params.delete('signin_error');
+    const query = params.toString();
+    setReturnTo(`${window.location.pathname}${query ? `?${query}` : ''}`);
   }, [pathname]);
 
   const isGithub = kind === 'github';
+  const errorText = !errorCode
+    ? ''
+    : errorCode === 'token'
+      ? 'Sign-in did not finish. The app could not get a key from GitHub. Check the GitHub client secret in Vercel.'
+      : errorCode === 'state'
+        ? 'Sign-in did not finish. The browser did not send the login cookie back. Try again from the sign-in button.'
+        : 'Sign-in did not finish. A server error stopped it. Try again.';
 
   return (
     <main className="signed-out">
@@ -41,6 +55,12 @@ export function SignedOutScreen({ kind = 'freebuff' }: { kind?: 'freebuff' | 'gi
             Sign in with Freebuff
           </SignInWithFreebuff>
         )}
+
+        {errorText ? (
+          <p className="signed-out-error" role="alert">
+            {errorText}
+          </p>
+        ) : null}
 
         <p className="signed-out-note">
           {isGithub
